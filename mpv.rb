@@ -16,6 +16,11 @@ class Mpv < Formula
     end
   end
 
+  livecheck do
+    url :stable
+    strategy :github_latest
+  end
+
   depends_on "docutils" => :build
   depends_on "meson" => :build
   depends_on "ninja" => :build
@@ -23,10 +28,10 @@ class Mpv < Formula
   depends_on "python@3.14" => :build
   depends_on xcode: :build
 
-  depends_on "deus0ww/tap/ffmpeg"
-  depends_on "deus0ww/tap/libass"
-  depends_on "deus0ww/tap/libplacebo"
   depends_on "jpeg-turbo"
+  depends_on "kenshinnguyen/tap/ffmpeg"
+  depends_on "kenshinnguyen/tap/libass"
+  depends_on "kenshinnguyen/tap/libplacebo"
   depends_on "libarchive"
   depends_on "libbluray"
   depends_on "libdvdnav"
@@ -73,14 +78,67 @@ class Mpv < Formula
   conflicts_with cask: "stolendata-mpv", because: "both install `mpv` binaries"
 
   def install
+    # Tune for the machine doing the build; this tap never ships bottles.
+    optflags = Hardware::CPU.arm? ? "-mcpu=native" : "-march=native -mtune=native"
+    # `-Ofast` implies `-ffast-math`, which breaks IEEE semantics that the
+    # audio/video code paths rely on. Set HOMEBREW_TAP_FAST_MATH=1 to opt in.
+    optflags += ENV["HOMEBREW_TAP_FAST_MATH"] ? " -Ofast" : " -O3"
+
+    # Set these through the environment rather than `-Dc_args`: a `-Dc_args` on
+    # the command-line *replaces* the value Meson derives from CFLAGS, which
+    # would drop the flags Homebrew injects. OBJCFLAGS matters on macOS, where
+    # the Cocoa/VideoToolbox backends are Objective-C.
+    ENV.append "CFLAGS", optflags
+    ENV.append "CXXFLAGS", optflags
+    ENV.append "OBJCFLAGS", optflags if OS.mac?
+
+    # Every feature backed by a declared dependency is pinned to `enabled` so a
+    # missing library fails the build instead of silently dropping support, and
+    # everything undeclared is pinned to `disabled` so the build cannot pick up
+    # a stray keg it would then link against without depending on it.
     args = %W[
       --sysconfdir=#{etc}
       --default-library=both
       -Db_lto=true
+      -Dbuild-date=false
       -Dlibmpv=true
+
+      -Dcdda=disabled
       -Ddvdnav=enabled
-      -Dmacos-bundle-category=games
+      -Djavascript=enabled
+      -Djpeg=enabled
+      -Dlcms2=enabled
+      -Dlibarchive=enabled
+      -Dlibavdevice=enabled
+      -Dlibbluray=enabled
+      -Dlua=luajit
+      -Dmanpage-build=enabled
+      -Drubberband=enabled
+      -Duchardet=enabled
+      -Dvapoursynth=enabled
+      -Dvulkan=enabled
+      -Dzimg=enabled
+      -Dzlib=enabled
     ]
+    args << (build.with?("sdl2-compat") ? "-Dsdl2-gamepad=enabled" : "-Dsdl2-gamepad=disabled")
+
+    if OS.mac?
+      args += %w[
+        -Dcocoa=enabled
+        -Dcoreaudio=enabled
+        -Davfoundation=enabled
+        -Dgl-cocoa=enabled
+        -Dswift-build=enabled
+        -Dvideotoolbox-gl=enabled
+        -Dvideotoolbox-pl=enabled
+        -Dmacos-cocoa-cb=enabled
+        -Dmacos-media-player=enabled
+        -Dmacos-touchbar=enabled
+        -Dmacos-bundle-category=games
+      ]
+      args << "-Dswift-flags=-O -wmo"
+    end
+
     if OS.linux?
       args += %w[
         -Degl=enabled
@@ -88,9 +146,6 @@ class Mpv < Formula
         -Dx11=enabled
       ]
     end
-
-    args << ("-Dc_args=" + (Hardware::CPU.arm? ? "-mcpu=native" : "-march=native -mtune=native") + " -Ofast")
-    args << "-Dswift-flags=-O -wmo"
 
     system "meson", "setup", "build", *args, *std_meson_args
     system "meson", "compile", "-C", "build", "--verbose"
@@ -111,15 +166,32 @@ class Mpv < Formula
   end
 
   def caveats
-    <<~EOS
+    s = <<~EOS
       The global configuration directory is now #{pkgetc}/
       You may need to migrate any data in previous #{pkgetc}/mpv/
     EOS
+
+    if OS.mac?
+      s += <<~EOS
+
+        A macOS application bundle was installed to:
+          #{opt_prefix}/mpv.app
+        Homebrew cannot write to /Applications itself; link it there with:
+          ln -sfn #{opt_prefix}/mpv.app /Applications/mpv.app
+        The symlink keeps pointing at the current version across upgrades.
+      EOS
+    end
+
+    s
   end
 
   test do
     system bin/"mpv", "--ao=null", "--vo=null", test_fixtures("test.wav")
     assert_match "vapoursynth", shell_output("#{bin}/mpv --vf=help")
+
+    # The `macos-bundle` target is built and installed above but was never
+    # checked; a bundle missing its executable is otherwise silent.
+    assert_path_exists prefix/"mpv.app/Contents/MacOS/mpv" if OS.mac?
 
     # Make sure `pkgconf` can parse `mpv.pc` after the `inreplace`.
     system "pkgconf", "--print-errors", "mpv"

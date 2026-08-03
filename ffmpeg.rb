@@ -6,6 +6,10 @@ class Ffmpeg < Formula
   # None of these parts are used by default, you have to explicitly pass `--enable-gpl`
   # to configure to activate them. In this case, FFmpeg's license changes to GPL v2+.
   # Passing `--enable-version3` changes the license to GPL v3+.
+  #
+  # NOTE: this build also passes `--enable-nonfree` (for fdk-aac), which makes the
+  # resulting binaries non-redistributable. They are fine for personal use, but do
+  # not publish bottles or ship them to anyone else.
   license "GPL-3.0-or-later"
   head "https://github.com/FFmpeg/FFmpeg.git", branch: "master"
 
@@ -19,9 +23,6 @@ class Ffmpeg < Formula
   depends_on "aribb24"
   depends_on "bzip2"       # uses_from_macos
   depends_on "dav1d"
-  depends_on "deus0ww/tap/libass"
-  depends_on "deus0ww/tap/libmysofa"
-  depends_on "deus0ww/tap/libplacebo"
   depends_on "fdk-aac"
   depends_on "fontconfig"
   depends_on "freetype"
@@ -29,6 +30,9 @@ class Ffmpeg < Formula
   depends_on "ggml"
   depends_on "harfbuzz"
   depends_on "jpeg-xl"
+  depends_on "kenshinnguyen/tap/libass"
+  depends_on "kenshinnguyen/tap/libmysofa"
+  depends_on "kenshinnguyen/tap/libplacebo"
   depends_on "lame"
   depends_on "libbluray"
   depends_on "libbs2b"
@@ -83,7 +87,10 @@ class Ffmpeg < Formula
 
   def install
     # The new linker leads to duplicate symbol issue https://github.com/homebrew-ffmpeg/homebrew-ffmpeg/issues/140
-    ENV.append "LDFLAGS", "-Wl,-ld_classic" if DevelopmentTools.ld64_version.between?("1015.7", "1022.1")
+    # `DevelopmentTools.ld64_version` only exists on macOS, so guard the call itself.
+    if OS.mac? && DevelopmentTools.ld64_version.between?("1015.7", "1022.1")
+      ENV.append "LDFLAGS", "-Wl,-ld_classic"
+    end
 
     args = %W[
       --prefix=#{prefix}
@@ -153,15 +160,23 @@ class Ffmpeg < Formula
     args += %w[--enable-opencl --enable-videotoolbox --enable-audiotoolbox] if OS.mac?
     args << "--enable-neon" if Hardware::CPU.arm?
 
-    opts  = Hardware::CPU.arm? ? "-mcpu=native" : "-march=native -mtune=native"
-    args << ("--extra-cflags="    + opts)
-    args << ("--extra-cxxflags="  + opts)
-    args << ("--extra-objcflags=" + opts)
-    opts += " -Xlinker -no_fixup_chains" unless Hardware::CPU.arm?
-    args << ("--extra-ldflags="   + opts)
-    # args << "--enable-hardcoded-tables"
+    # Tune for the machine doing the build; this tap never ships bottles.
+    march = Hardware::CPU.arm? ? "-mcpu=native" : "-march=native -mtune=native"
+    args << "--extra-cflags=#{march}"
+    args << "--extra-cxxflags=#{march}"
+    args << "--extra-objcflags=#{march}" if OS.mac?
+
+    ldflags = march.dup
+    # `-no_fixup_chains` is an ld64 flag, so it is only valid on macOS. It was
+    # previously applied on every non-ARM host, which broke Linux/x86_64 links.
+    ldflags += " -Xlinker -no_fixup_chains" if OS.mac? && Hardware::CPU.intel?
+    args << "--extra-ldflags=#{ldflags}"
+
     args << "--enable-lto"
-    args << "--optflags=-Ofast"
+    # `-Ofast` implies `-ffast-math`, which FFmpeg upstream does not support: it
+    # relaxes IEEE semantics the DSP code relies on and can silently produce
+    # wrong output. Set HOMEBREW_TAP_FAST_MATH=1 to opt back in.
+    args << (ENV["HOMEBREW_TAP_FAST_MATH"] ? "--optflags=-Ofast" : "--optflags=-O3")
 
     system "./configure", *args
     system "make", "install"
@@ -174,7 +189,11 @@ class Ffmpeg < Formula
 
   def caveats
     <<~EOS
-      ffmpeg-full includes additional tools and libraries that are not included in the regular ffmpeg formula.
+      This build enables `--enable-nonfree` (for fdk-aac) on top of `--enable-gpl`,
+      so the resulting binaries are not redistributable. Keep them to this machine.
+
+      It also installs the extra tools from FFmpeg's `tools/` directory into
+        #{opt_bin}
     EOS
   end
 

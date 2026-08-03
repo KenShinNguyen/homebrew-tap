@@ -6,12 +6,27 @@ class Libmysofa < Formula
   license "BSD-3-Clause"
   head "https://github.com/hoene/libmysofa.git", branch: "main"
 
+  livecheck do
+    url :stable
+    strategy :github_latest
+  end
+
   depends_on "cmake" => :build
   depends_on "zlib"
 
   def install
-    ENV.append "CFLAGS", (Hardware::CPU.arm? ? "-mcpu=native" : "-march=native -mtune=native") + " -Ofast -flto"
-    system "cmake", "-S", ".", "-B", "build", *std_cmake_args, "-D BUILD_TESTS=OFF"
+    # Tune for the machine doing the build; this tap never ships bottles.
+    optflags = Hardware::CPU.arm? ? "-mcpu=native" : "-march=native -mtune=native"
+    # `-Ofast` implies `-ffast-math`, which breaks the IEEE semantics the HRTF
+    # interpolation relies on. Set HOMEBREW_TAP_FAST_MATH=1 to opt back in.
+    optflags += ENV["HOMEBREW_TAP_FAST_MATH"] ? " -Ofast" : " -O3"
+    optflags += " -flto"
+    ENV.append "CFLAGS", optflags
+    ENV.append "LDFLAGS", optflags
+
+    # `-D BUILD_TESTS=OFF` as a single argument defines a variable literally
+    # named " BUILD_TESTS", so the tests were being built regardless.
+    system "cmake", "-S", ".", "-B", "build", *std_cmake_args, "-DBUILD_TESTS=OFF"
     system "cmake", "--build", "build"
     system "cmake", "--install", "build"
   end

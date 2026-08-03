@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Also build the whole stack from source (slow)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: readall / style / audit
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Homebrew
+        uses: Homebrew/actions/setup-homebrew@master
+        with:
+          test-bot: false
+
+      - name: Link the checkout in as a tap
+        id: tap
+        run: |
+          owner="$(echo "${GITHUB_REPOSITORY%%/*}" | tr '[:upper:]' '[:lower:]')"
+          repo="${GITHUB_REPOSITORY##*/}"
+          dir="$(brew --repository)/Library/Taps/${owner}/${repo}"
+          mkdir -p "$(dirname "$dir")"
+          ln -s "$GITHUB_WORKSPACE" "$dir"
+          echo "name=${owner}/${repo#homebrew-}" >>"$GITHUB_OUTPUT"
+
+      # Loads every formula: catches syntax errors and DSL methods that only
+      # blow up at load time.
+      - name: brew readall
+        run: brew readall --aliases "${{ steps.tap.outputs.name }}"
+
+      - name: brew style
+        run: brew style "${{ steps.tap.outputs.name }}"
+
+      - name: brew audit
+        run: brew audit --tap "${{ steps.tap.outputs.name }}"
+
+  build:
+    name: build from source
+    if: github.event_name == 'workflow_dispatch' && inputs.build
+    runs-on: macos-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Homebrew
+        uses: Homebrew/actions/setup-homebrew@master
+        with:
+          test-bot: false
+
+      - name: Link the checkout in as a tap
+        id: tap
+        run: |
+          owner="$(echo "${GITHUB_REPOSITORY%%/*}" | tr '[:upper:]' '[:lower:]')"
+          repo="${GITHUB_REPOSITORY##*/}"
+          dir="$(brew --repository)/Library/Taps/${owner}/${repo}"
+          mkdir -p "$(dirname "$dir")"
+          ln -s "$GITHUB_WORKSPACE" "$dir"
+          echo "name=${owner}/${repo#homebrew-}" >>"$GITHUB_OUTPUT"
+
+      # `--build-from-source` is required: this tap ships no bottles, and the
+      # binaries it produces are tuned for the runner's CPU.
+      - name: brew install mpv
+        run: brew install --build-from-source --verbose "${{ steps.tap.outputs.name }}/mpv"
+
+      - name: brew test
+        run: brew test --verbose "${{ steps.tap.outputs.name }}/mpv"
