@@ -88,9 +88,8 @@ class Ffmpeg < Formula
   def install
     # The new linker leads to duplicate symbol issue https://github.com/homebrew-ffmpeg/homebrew-ffmpeg/issues/140
     # `DevelopmentTools.ld64_version` only exists on macOS, so guard the call itself.
-    if OS.mac? && DevelopmentTools.ld64_version.between?("1015.7", "1022.1")
-      ENV.append "LDFLAGS", "-Wl,-ld_classic"
-    end
+    needs_ld_classic = OS.mac? && DevelopmentTools.ld64_version.between?("1015.7", "1022.1")
+    ENV.append "LDFLAGS", "-Wl,-ld_classic" if needs_ld_classic
 
     args = %W[
       --prefix=#{prefix}
