@@ -14,12 +14,10 @@ jobs:
     name: check for upstream releases
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up Homebrew
         uses: Homebrew/actions/setup-homebrew@master
-        with:
-          test-bot: false
 
       - name: Link the checkout in as a tap
         id: tap
