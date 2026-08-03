@@ -6,6 +6,11 @@ class Libass < Formula
   license "ISC"
   compatibility_version 1
 
+  livecheck do
+    url :stable
+    strategy :github_latest
+  end
+
   head do
     url "https://github.com/libass/libass.git", branch: "master"
 
@@ -35,11 +40,25 @@ class Libass < Formula
   deny_network_access!
 
   def install
-    ENV.append "CFLAGS", (Hardware::CPU.arm? ? "-mcpu=native" : "-march=native -mtune=native") + " -Ofast -flto"
+    # Tune for the machine doing the build; this tap never ships bottles.
+    optflags = Hardware::CPU.arm? ? "-mcpu=native" : "-march=native -mtune=native"
+    # `-Ofast` implies `-ffast-math`, which breaks the IEEE semantics the
+    # rasteriser relies on. Set HOMEBREW_TAP_FAST_MATH=1 to opt back in.
+    optflags += ENV["HOMEBREW_TAP_FAST_MATH"] ? " -Ofast" : " -O3"
+    optflags += " -flto"
+    ENV.append "CFLAGS", optflags
+    # Autotools links with $(CC) $(CFLAGS) $(LDFLAGS); LTO needs the flag at
+    # link time too, and relying on CFLAGS reaching the link line is fragile.
+    ENV.append "LDFLAGS", optflags
 
-    # libass uses coretext on macOS, fontconfig on Linux
-    args = (OS.mac? && (build.without? "fontconfig")) ? "--disable-fontconfig" : []
+    # libass uses coretext on macOS, fontconfig on Linux. This has to be an
+    # array: `args` is splatted into `system` below, and a bare string would be
+    # concatenated with the next flag into a single bogus argument.
+    args = (OS.mac? && build.without?("fontconfig")) ? ["--disable-fontconfig"] : []
     args << "--enable-large-tiles"
+    # Fail loudly rather than quietly building without the system font provider.
+    args << "--enable-coretext" if OS.mac?
+    args << "--enable-libunibreak"
 
     system "autoreconf", "--force", "--install", "--verbose" if build.head?
     system "./configure", *args, *std_configure_args

@@ -1,0 +1,46 @@
+name: Livecheck
+
+on:
+  schedule:
+    # Mondays, 06:00 UTC.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  livecheck:
+    name: check for upstream releases
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Homebrew
+        uses: Homebrew/actions/setup-homebrew@master
+        with:
+          test-bot: false
+
+      - name: Link the checkout in as a tap
+        id: tap
+        run: |
+          owner="$(echo "${GITHUB_REPOSITORY%%/*}" | tr '[:upper:]' '[:lower:]')"
+          repo="${GITHUB_REPOSITORY##*/}"
+          dir="$(brew --repository)/Library/Taps/${owner}/${repo}"
+          mkdir -p "$(dirname "$dir")"
+          ln -s "$GITHUB_WORKSPACE" "$dir"
+          echo "name=${owner}/${repo#homebrew-}" >>"$GITHUB_OUTPUT"
+
+      # Informational only: an unreachable upstream should not fail the run.
+      - name: brew livecheck
+        continue-on-error: true
+        env:
+          HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo '## Upstream versions'
+            echo
+            echo '```'
+            brew livecheck --tap "${{ steps.tap.outputs.name }}" --newer-only 2>&1 || true
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
