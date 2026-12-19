@@ -1,26 +1,17 @@
 class Mpv < Formula
   desc "Media player based on MPlayer and mplayer2"
   homepage "https://mpv.io"
+  url "https://github.com/mpv-player/mpv/archive/refs/tags/v0.42.0.tar.gz"
+  sha256 "bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd"
   license all_of: ["GPL-2.0-or-later", "LGPL-2.1-or-later"]
   compatibility_version 1
   head "https://github.com/mpv-player/mpv.git", branch: "master"
-
-  stable do
-    url "https://github.com/mpv-player/mpv/archive/refs/tags/v0.41.0.tar.gz"
-    sha256 "ee21092a5ee427353392360929dc64645c54479aefdb5babc5cfbb5fad626209"
-
-    # Backport support for Vapoursynth 74+
-    patch do
-      url "https://github.com/mpv-player/mpv/commit/75b2ccfeb1ce4ed5a40ac9860fa74f3d1265e13f.patch?full_index=1"
-      sha256 "3906b98b02071a0d5747a400406494ca69cef7afd8d3eee4a99fdbe40dc90c1f"
-    end
-  end
 
   depends_on "docutils" => :build
   depends_on "meson" => :build
   depends_on "ninja" => :build
   depends_on "pkgconf" => [:build, :test]
-  depends_on "python@3.14" => :build
+  depends_on "python@3.15" => :build
   depends_on xcode: :build
 
   depends_on "deus0ww/tap/ffmpeg"
@@ -64,13 +55,14 @@ class Mpv < Formula
     depends_on "libxscrnsaver"
     depends_on "libxv"
     depends_on "mesa"
+    depends_on "pipewire"
     depends_on "pulseaudio"
     depends_on "wayland"
     depends_on "wayland-protocols" => :no_linkage # needed by mpv.pc
     depends_on "zlib-ng-compat"
   end
 
-  conflicts_with cask: "stolendata-mpv", because: "both install `mpv` binaries"
+  deny_network_access!
 
   def install
     args = %W[
@@ -98,16 +90,6 @@ class Mpv < Formula
     system "meson", "install", "-C", "build"
     bash_completion.install share/"bash-completion/completions/mpv"
     prefix.install "build/mpv.app" if OS.mac?
-
-    return unless OS.mac?
-
-    # `pkg-config --libs mpv` includes libarchive, but that package is
-    # keg-only so it needs to look for the pkgconfig file in libarchive's opt
-    # path.
-    libarchive = formula_opt_prefix("libarchive")
-    inreplace lib/"pkgconfig/mpv.pc",
-              /^Requires\.private:(.*)\blibarchive\b(.*?)(,.*)?$/,
-              "Requires.private:\\1#{libarchive}/lib/pkgconfig/libarchive.pc\\3"
   end
 
   def caveats
@@ -120,8 +102,5 @@ class Mpv < Formula
   test do
     system bin/"mpv", "--ao=null", "--vo=null", test_fixtures("test.wav")
     assert_match "vapoursynth", shell_output("#{bin}/mpv --vf=help")
-
-    # Make sure `pkgconf` can parse `mpv.pc` after the `inreplace`.
-    system "pkgconf", "--print-errors", "mpv"
   end
 end

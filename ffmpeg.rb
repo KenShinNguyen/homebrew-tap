@@ -1,8 +1,8 @@
 class Ffmpeg < Formula
   desc "Play, record, convert, and stream many audio and video codecs"
   homepage "https://ffmpeg.org/"
-  url "https://ffmpeg.org/releases/ffmpeg-9.0.1.tar.xz"
-  sha256 "cf38e0e28c7e5605942c4a77755349b0145804a397af37eb1fb4c77cb237f635"
+  url "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz"
+  sha256 "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"
   # None of these parts are used by default, you have to explicitly pass `--enable-gpl`
   # to configure to activate them. In this case, FFmpeg's license changes to GPL v2+.
   # Passing `--enable-version3` changes the license to GPL v3+.
@@ -20,7 +20,6 @@ class Ffmpeg < Formula
   depends_on "bzip2"       # uses_from_macos
   depends_on "dav1d"
   depends_on "deus0ww/tap/libass"
-  depends_on "deus0ww/tap/libmysofa"
   depends_on "deus0ww/tap/libplacebo"
   depends_on "fontconfig"
   depends_on "freetype"
@@ -31,6 +30,7 @@ class Ffmpeg < Formula
   depends_on "lame"
   depends_on "libbluray"
   depends_on "libbs2b"
+  depends_on "libmysofa"
   depends_on "librist"
   depends_on "libsoxr"
   depends_on "libssh"
@@ -45,6 +45,7 @@ class Ffmpeg < Formula
   depends_on "openjpeg"
   depends_on "openssl@3"
   depends_on "opus"
+  depends_on "qrencode"
   depends_on "rav1e"
   depends_on "rubberband"
   depends_on "sdl2-compat"
@@ -79,6 +80,8 @@ class Ffmpeg < Formula
   on_intel do
     depends_on "nasm" => :build
   end
+
+  deny_network_access!
 
   def install
     # The new linker leads to duplicate symbol issue https://github.com/homebrew-ffmpeg/homebrew-ffmpeg/issues/140
