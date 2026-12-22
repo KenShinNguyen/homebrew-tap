@@ -9,6 +9,11 @@ class Libplacebo < Formula
   compatibility_version 2
   head "https://code.videolan.org/videolan/libplacebo.git", branch: "master"
 
+  livecheck do
+    url "https://code.videolan.org/videolan/libplacebo/-/tags"
+    regex(%r{/tags/v?(\d+(?:\.\d+)+)["' >]}i)
+  end
+
   depends_on "fast_float" => :build
   depends_on "meson" => :build
   depends_on "ninja" => :build
@@ -58,6 +63,19 @@ class Libplacebo < Formula
     # Use Homebrew `fast_float`.
     inreplace "src/meson.build", "../3rdparty/fast_float/include", formula_opt_include("fast_float")
 
+    # Tune for the machine doing the build; this tap never ships bottles.
+    optflags = Hardware::CPU.arm? ? "-mcpu=native" : "-march=native -mtune=native"
+    # `-Ofast` implies `-ffast-math`, which breaks the IEEE semantics the colour
+    # management maths relies on. Set HOMEBREW_TAP_FAST_MATH=1 to opt back in.
+    optflags += ENV["HOMEBREW_TAP_FAST_MATH"] ? " -Ofast" : " -O3"
+
+    # Set these through the environment rather than `-Dc_args`: a `-Dc_args` on
+    # the command-line *replaces* the value Meson derives from CFLAGS, which
+    # would drop the flags Homebrew injects.
+    ENV.append "CFLAGS", optflags
+    ENV.append "CXXFLAGS", optflags
+    ENV.append "OBJCFLAGS", optflags if OS.mac?
+
     args = %W[
       -Db_lto=true
       -Db_lto_mode=thin
@@ -69,7 +87,6 @@ class Libplacebo < Formula
       -Dvulkan=enabled
       -Dvulkan-registry=#{Formula["vulkan-headers"].share}/vulkan/registry/vk.xml
     ]
-    args << ("-Dc_args=" + (Hardware::CPU.arm? ? "-mcpu=native" : "-march=native -mtune=native") + " -Ofast")
 
     system "meson", "setup", "build", *args, *std_meson_args
     system "meson", "compile", "-C", "build", "--verbose"
