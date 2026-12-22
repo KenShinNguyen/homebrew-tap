@@ -7,8 +7,8 @@ class Ffmpeg < Formula
   # to configure to activate them. In this case, FFmpeg's license changes to GPL v2+.
   # Passing `--enable-version3` changes the license to GPL v3+.
   #
-  # NOTE: this build also passes `--enable-nonfree` (for fdk-aac), which makes the
-  # resulting binaries non-redistributable. They are fine for personal use, but do
+  # NOTE: this build also passes `--enable-nonfree`, which makes FFmpeg mark the
+  # resulting binaries as non-redistributable. They are fine for personal use, but do
   # not publish bottles or ship them to anyone else.
   license "GPL-3.0-or-later"
   head "https://github.com/FFmpeg/FFmpeg.git", branch: "master"
@@ -189,7 +189,7 @@ class Ffmpeg < Formula
 
   def caveats
     <<~EOS
-      This build enables `--enable-nonfree` (for fdk-aac) on top of `--enable-gpl`,
+      This build enables `--enable-nonfree` on top of `--enable-gpl`,
       so the resulting binaries are not redistributable. Keep them to this machine.
 
       It also installs the extra tools from FFmpeg's `tools/` directory into

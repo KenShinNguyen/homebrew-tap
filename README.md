@@ -11,7 +11,6 @@ carry Linux dependencies and build fine there.
 | `ffmpeg`     | Full-fat FFmpeg (GPL + nonfree), with the `tools/` extras |
 | `libass`     | ASS/SSA subtitle renderer                               |
 | `libplacebo` | GPU video rendering primitives used by `vo=gpu-next`    |
-| `libmysofa`  | SOFA HRTF reader, used by FFmpeg's `sofalizer`          |
 
 `mpv`, `ffmpeg` and `libplacebo` here **replace** the homebrew-core formulae of
 the same name, and depend on each other within this tap.
