@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Set up Homebrew
-        uses: Homebrew/actions/setup-homebrew@master
+        uses: Homebrew/actions/setup-homebrew@main
 
       - name: Link the checkout in as a tap
         id: tap
@@ -58,7 +58,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Set up Homebrew
-        uses: Homebrew/actions/setup-homebrew@master
+        uses: Homebrew/actions/setup-homebrew@main
 
       - name: Link the checkout in as a tap
         id: tap
